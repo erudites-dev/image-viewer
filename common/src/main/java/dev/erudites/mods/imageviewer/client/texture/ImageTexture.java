@@ -60,7 +60,7 @@ public final class ImageTexture implements AutoCloseable {
                 try {
                     for (int level = 0; level < levels.length; level++) {
                         NativeImage source = levels[level];
-                        encoder.writeToTexture(texture, source, level, 0, 0, 0);
+                        source.writeToGpuTexture(encoder, texture, level, 0, 0, 0);
                     }
                     view = device.createTextureView(texture);
                 } catch (RuntimeException e) {

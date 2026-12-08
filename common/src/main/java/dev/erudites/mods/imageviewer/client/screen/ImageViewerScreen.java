@@ -257,12 +257,12 @@ public class ImageViewerScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
+    public void extractBackground(final GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xFF000000);
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
         Slot slot = this.slots.get(this.index);
         if (slot != null && slot.texture != null) {
             int scale = this.minecraft.getWindow().getGuiScale();
