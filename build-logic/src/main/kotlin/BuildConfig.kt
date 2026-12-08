@@ -12,7 +12,7 @@ object BuildConfig {
     val PAPER_VERSION: String = "26.4.build.50-alpha" // 26.4.build.+
 
     // https://semver.org/
-    var MOD_VERSION: String = "0.2.1"
+    var MOD_VERSION: String = "0.3.0"
 
     val MINECRAFT_VERSION_MIN: String
         get() = LOWER_BOUND.version
