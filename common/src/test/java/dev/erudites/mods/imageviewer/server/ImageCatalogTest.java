@@ -72,6 +72,33 @@ class ImageCatalogTest {
     }
 
     @Test
+    void buildsCategoriesFromNestedDirectories() throws IOException {
+        this.write("rules/1.png", "rules");
+        this.write("rules/pvp/arena/1.png", "arena");
+        this.write("rules/main/1.png", "nested main");
+        this.write("main/nested/1.png", "ignored");
+
+        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
+
+        assertEquals(
+            List.of("rules", "rules/main", "rules/pvp/arena"),
+            catalog.categories().stream().map(ImageCatalog.Category::name).toList()
+        );
+        assertTrue(catalog.contains(ImageHashes.sha256("arena".getBytes())));
+    }
+
+    @Test
+    void limitsCategoriesToWhatThePayloadSupports() throws IOException {
+        for (int i = 0; i <= CatalogPayload.MAX_CATEGORIES; i++) {
+            this.write("group/" + i + "/1.png", "image");
+        }
+
+        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
+
+        assertEquals(CatalogPayload.MAX_CATEGORIES, catalog.categories().size());
+    }
+
+    @Test
     void indexesImagesByContentHash() throws IOException {
         this.write("1.png", "same");
         this.write("other/1.png", "same");
