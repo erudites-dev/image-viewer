@@ -51,13 +51,9 @@ public final class ImageViewerClient {
 
     public static void onCatalog(final Minecraft minecraft, final CatalogPayload payload) {
         minecraft.execute(() -> {
-            catalog = sanitize(payload);
+            catalog = new CatalogPayload(payload.keepAspectRatio(), sanitize(payload.root()));
             Set<String> hashes = new HashSet<>();
-            for (CatalogPayload.Category category : catalog.categories()) {
-                for (CatalogPayload.Entry entry : category.images()) {
-                    hashes.add(entry.hash());
-                }
-            }
+            collectHashes(catalog.root(), hashes);
             store(minecraft).retainOnly(hashes);
         });
     }
@@ -125,29 +121,41 @@ public final class ImageViewerClient {
     }
 
     private static void openViewer(final Minecraft minecraft, final CatalogPayload catalog) {
-        List<CatalogPayload.Category> categories = catalog.categories();
-        if (categories.isEmpty()) {
+        CatalogPayload.Category category = catalog.root();
+        if (category.isEmpty()) {
             return;
         }
-        if (categories.size() == 1) {
-            minecraft.gui.setScreen(new ImageViewerScreen(categories.getFirst().images(), catalog.keepAspectRatio()));
+        while (category.isPassThrough()) {
+            category = category.children().getFirst();
+        }
+        if (category.children().isEmpty()) {
+            minecraft.gui.setScreen(new ImageViewerScreen(category.images(), catalog.keepAspectRatio()));
         } else {
-            minecraft.gui.setScreen(new ImageViewerSelectionScreen(categories, catalog.keepAspectRatio()));
+            minecraft.gui.setScreen(new ImageViewerSelectionScreen(catalog.root(), catalog.keepAspectRatio()));
         }
     }
 
-    private static CatalogPayload sanitize(final CatalogPayload payload) {
-        List<CatalogPayload.Category> categories = payload.categories().stream()
-            .map(category -> new CatalogPayload.Category(
-                category.name(),
-                category.images().stream()
-                    .filter(entry -> ImageHashes.isValid(entry.hash()))
-                    .filter(entry -> entry.size() > 0 && entry.size() <= ImageStore.MAX_IMAGE_BYTES)
-                    .toList()
-            ))
-            .filter(category -> !category.images().isEmpty())
-            .toList();
-        return new CatalogPayload(payload.keepAspectRatio(), categories);
+    private static void collectHashes(final CatalogPayload.Category category, final Set<String> hashes) {
+        for (CatalogPayload.Entry entry : category.images()) {
+            hashes.add(entry.hash());
+        }
+        for (CatalogPayload.Category child : category.children()) {
+            collectHashes(child, hashes);
+        }
+    }
+
+    private static CatalogPayload.Category sanitize(final CatalogPayload.Category category) {
+        return new CatalogPayload.Category(
+            category.name(),
+            category.images().stream()
+                .filter(entry -> ImageHashes.isValid(entry.hash()))
+                .filter(entry -> entry.size() > 0 && entry.size() <= ImageStore.MAX_IMAGE_BYTES)
+                .toList(),
+            category.children().stream()
+                .map(ImageViewerClient::sanitize)
+                .filter(child -> !child.isEmpty())
+                .toList()
+        );
     }
 
     private static ExecutorService daemonExecutor(final String name) {
