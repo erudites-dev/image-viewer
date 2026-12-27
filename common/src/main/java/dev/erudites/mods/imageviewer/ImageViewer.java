@@ -21,7 +21,7 @@ public final class ImageViewer {
     public static final String MODID = "imageviewer";
     public static final Logger LOGGER = LoggerFactory.getLogger(MODID);
 
-    private static final int NETWORK_VERSION = 1;
+    private static final int NETWORK_VERSION = 2;
 
     private static @Nullable ImageCatalog catalog;
     private static @Nullable ImageTransferService transfers;
@@ -34,7 +34,7 @@ public final class ImageViewer {
         ImageCatalog scanned = ImageCatalog.scan(ImageViewerConfig.IMAGES_DIR, config.maxImageBytes, ImageCatalog.empty());
         catalog = scanned;
         transfers = new ImageTransferService(scanned, config.maxUploadBytesPerSecond);
-        LOGGER.info("Image Viewer started with {} categories", scanned.categories().size());
+        LOGGER.info("Image Viewer started with {} images", scanned.imageCount());
     }
 
     public static void stop() {
