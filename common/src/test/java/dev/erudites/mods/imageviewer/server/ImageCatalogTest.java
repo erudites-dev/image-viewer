@@ -32,22 +32,71 @@ class ImageCatalogTest {
 
         ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
 
-        assertEquals(List.of("cover.png", "1.jpg", "2.png", "10.png", "99999999999999999999.jpeg"), this.fileNames(catalog, 0));
+        assertEquals(List.of("cover.png", "1.jpg", "2.png", "10.png", "99999999999999999999.jpeg"), this.fileNames(catalog));
     }
 
     @Test
-    void buildsMainAndSubdirectoryCategories() throws IOException {
-        this.write("1.png", "main");
-        this.write("rules/1.png", "rule");
-        this.write("empty/readme.txt", "not an image");
+    void buildsTreeFromNestedFolders() throws IOException {
+        this.write("1.png", "root");
+        this.write("rules/1.png", "rules");
+        this.write("rules/pvp/arena/1.png", "arena");
+        this.write("empty/nested/readme.txt", "not an image");
         this.write("alpha/1.PNG", "alpha");
 
-        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
+        ImageCatalog catalog = this.scan();
 
-        assertEquals(
-            List.of(CatalogPayload.MAIN_CATEGORY, "alpha", "rules"),
-            catalog.categories().stream().map(ImageCatalog.Category::name).toList()
-        );
+        assertEquals(List.of("alpha", "rules"), categoryNames(catalog.root()));
+        ImageCatalog.Category pvp = catalog.root().children().get(1).children().getFirst();
+        assertEquals("pvp", pvp.name());
+        assertTrue(pvp.images().isEmpty());
+        assertEquals(List.of("arena"), categoryNames(pvp));
+        assertTrue(catalog.contains(ImageHashes.sha256("arena".getBytes())));
+    }
+
+    @Test
+    void appliesFolderSettings() throws IOException {
+        this.write("folder.json", "{\"name\": \"Home\"}");
+        this.write("a/1.png", "a");
+        this.write("b/1.png", "b");
+        this.write("c/1.png", "c");
+        this.write("c/folder.json", "{\"name\": \"서버 규칙\", \"order\": -1}");
+        this.write("a/folder.json", "{\"order\": 10}");
+        this.write("c/x/1.png", "x");
+        this.write("c/y/1.png", "y");
+        this.write("c/x/folder.json", "{\"order\": 1}");
+
+        ImageCatalog catalog = this.scan();
+
+        assertEquals("Home", catalog.root().name());
+        assertEquals(List.of("서버 규칙", "b", "a"), categoryNames(catalog.root()));
+        assertEquals(List.of("y", "x"), categoryNames(catalog.root().children().getFirst()));
+    }
+
+    @Test
+    void ignoresInvalidFolderSettings() throws IOException {
+        this.write("a/1.png", "a");
+        this.write("a/folder.json", "{\"order\": \"first\"}");
+        this.write("b/1.png", "b");
+        this.write("b/folder.json", "{");
+        this.write("c/1.png", "c");
+        this.write("c/folder.json", "");
+        this.write("d/1.png", "d");
+        this.write("d/folder.json", "{\"name\": \"  \"}");
+        this.write("e/1.png", "e");
+        this.write("e/folder.json", "{\"name\": \"" + "x".repeat(CatalogPayload.MAX_NAME_LENGTH + 1) + "\"}");
+
+        assertEquals(List.of("a", "b", "c", "d", "e"), categoryNames(this.scan().root()));
+    }
+
+    @Test
+    void picksUpFolderSettingsChangesOnRescan() throws IOException {
+        this.write("a/1.png", "a");
+        ImageCatalog first = this.scan();
+        this.write("a/folder.json", "{\"name\": \"Renamed\"}");
+
+        ImageCatalog second = ImageCatalog.scan(this.directory, MAX_BYTES, first);
+
+        assertEquals(List.of("Renamed"), categoryNames(second.root()));
     }
 
     @Test
@@ -59,43 +108,7 @@ class ImageCatalogTest {
 
         ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
 
-        assertEquals(List.of("1.png"), this.fileNames(catalog, 0));
-    }
-
-    @Test
-    void ignoresSubdirectoryNamedLikeMainCategory() throws IOException {
-        this.write("main/1.png", "shadow");
-
-        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
-
-        assertTrue(catalog.categories().isEmpty());
-    }
-
-    @Test
-    void buildsCategoriesFromNestedDirectories() throws IOException {
-        this.write("rules/1.png", "rules");
-        this.write("rules/pvp/arena/1.png", "arena");
-        this.write("rules/main/1.png", "nested main");
-        this.write("main/nested/1.png", "ignored");
-
-        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
-
-        assertEquals(
-            List.of("rules", "rules/main", "rules/pvp/arena"),
-            catalog.categories().stream().map(ImageCatalog.Category::name).toList()
-        );
-        assertTrue(catalog.contains(ImageHashes.sha256("arena".getBytes())));
-    }
-
-    @Test
-    void limitsCategoriesToWhatThePayloadSupports() throws IOException {
-        for (int i = 0; i <= CatalogPayload.MAX_CATEGORIES; i++) {
-            this.write("group/" + i + "/1.png", "image");
-        }
-
-        ImageCatalog catalog = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
-
-        assertEquals(CatalogPayload.MAX_CATEGORIES, catalog.categories().size());
+        assertEquals(List.of("1.png"), this.fileNames(catalog));
     }
 
     @Test
@@ -143,8 +156,8 @@ class ImageCatalogTest {
         CatalogPayload payload = ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty()).toPayload(true);
 
         assertTrue(payload.keepAspectRatio());
-        assertEquals(2, payload.categories().size());
-        assertEquals(new CatalogPayload.Entry(ImageHashes.sha256("rule".getBytes()), 4), payload.categories().get(1).images().getFirst());
+        assertEquals(1, payload.root().images().size());
+        assertEquals(new CatalogPayload.Entry(ImageHashes.sha256("rule".getBytes()), 4), payload.root().children().getFirst().images().getFirst());
     }
 
     private Path write(final String relativePath, final String content) throws IOException {
@@ -154,13 +167,21 @@ class ImageCatalogTest {
         return file;
     }
 
-    private List<String> fileNames(final ImageCatalog catalog, final int categoryIndex) {
-        return catalog.categories().get(categoryIndex).images().stream()
+    private ImageCatalog scan() {
+        return ImageCatalog.scan(this.directory, MAX_BYTES, ImageCatalog.empty());
+    }
+
+    private static List<String> categoryNames(final ImageCatalog.Category category) {
+        return category.children().stream().map(ImageCatalog.Category::name).toList();
+    }
+
+    private List<String> fileNames(final ImageCatalog catalog) {
+        return catalog.root().images().stream()
             .map(image -> image.path().getFileName().toString())
             .toList();
     }
 
     private List<String> hashes(final ImageCatalog catalog) {
-        return catalog.categories().getFirst().images().stream().map(ImageCatalog.Image::hash).toList();
+        return catalog.root().images().stream().map(ImageCatalog.Image::hash).toList();
     }
 }

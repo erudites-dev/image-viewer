@@ -38,7 +38,7 @@ Pick one of:
 
 - Install the Fabric or NeoForge jar
 
-Server and client must both run Image Viewer 0.2.0 or newer; the 0.1.x browser-based protocol is not compatible.
+Server and client must both run Image Viewer 0.4.0 or newer; older versions use an incompatible protocol.
 
 ---
 
@@ -121,12 +121,27 @@ Subdirectories inside `imageviewer/images/` become selectable categories.
 - `imageviewer/images/event/` → **event** category
 - `imageviewer/images/rules/pvp/` → **pvp** category inside **rules**
 
-Subdirectories can be nested to any depth. A folder that contains further categories opens its own selection screen, where
-**Main** stands for the images directly in that folder; **Back** or **Escape** returns to the parent folder. Up to 256
-categories are supported, each with a path of at most 256 characters.
+Subdirectories can be nested up to 128 levels. A folder that contains further categories opens its own selection screen,
+where **Main** stands for the images directly in that folder; **Back** or **Escape** returns to the parent folder. If only
+one category exists, the selection screen is skipped.
 
-`imageviewer/images/main/` is ignored because that name is reserved for the root category. If only one category exists,
-the selection screen is skipped.
+### Folder name and order
+
+Put an optional `folder.json` (UTF-8) into any folder to change how it is shown:
+
+```json
+{
+  "name": "Server Rules",
+  "order": 10
+}
+```
+
+| Key     | Default         | Description                                                                                                                 |
+|---------|-----------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `name`  | The folder name | Displayed name. In `imageviewer/images/` itself it renames **Main**.                                                        |
+| `order` | `0`             | Position among the folders next to it, lowest first. Negative values are allowed. Equal values are sorted by folder name. |
+
+Run `/imageviewer reload` to apply changes.
 
 ---
 
