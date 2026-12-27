@@ -12,9 +12,11 @@ import java.util.List;
 public record CatalogPayload(boolean keepAspectRatio, List<Category> categories) implements CustomPacketPayload {
     public static final String MAIN_CATEGORY = "main";
 
-    private static final int MAX_CATEGORIES = 256;
+    public static final String PATH_SEPARATOR = "/";
+    public static final int MAX_CATEGORIES = 256;
+    public static final int MAX_NAME_LENGTH = 256;
+
     private static final int MAX_IMAGES_PER_CATEGORY = 4096;
-    private static final int MAX_NAME_LENGTH = 256;
 
     public static final Type<CatalogPayload> TYPE = new Type<>(ImageViewer.payloadId("catalog"));
 
