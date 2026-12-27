@@ -6,5 +6,8 @@
 - NeoForge 26.3.x
 - Paper 26.3.build.+
 
-### Changes (0.2.1)
-- Removed neoforge dependency
+### Changes (0.4.0)
+- Added nested categories
+- Added folder.json for category display name and order
+- Added scrolling to the category selection screen
+- Changed network protocol, update both server and client
