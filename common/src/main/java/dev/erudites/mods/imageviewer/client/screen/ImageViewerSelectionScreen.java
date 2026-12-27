@@ -4,9 +4,14 @@ import dev.erudites.mods.imageviewer.network.payload.CatalogPayload;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ImageViewerSelectionScreen extends Screen {
 
@@ -16,31 +21,98 @@ public class ImageViewerSelectionScreen extends Screen {
 
     private final List<CatalogPayload.Category> categories;
     private final boolean keepAspectRatio;
+    private final String path;
+    private final @Nullable Screen parent;
 
     public ImageViewerSelectionScreen(final List<CatalogPayload.Category> categories, final boolean keepAspectRatio) {
-        super(Component.translatable("screen.imageviewer.select_category"));
+        this(Component.translatable("screen.imageviewer.select_category"), categories, keepAspectRatio, "", null);
+    }
+
+    private ImageViewerSelectionScreen(
+        final Component title,
+        final List<CatalogPayload.Category> categories,
+        final boolean keepAspectRatio,
+        final String path,
+        final @Nullable Screen parent
+    ) {
+        super(title);
         this.categories = List.copyOf(categories);
         this.keepAspectRatio = keepAspectRatio;
+        this.path = path;
+        this.parent = parent;
     }
 
     @Override
     protected void init() {
         super.init();
-        int totalHeight = this.categories.size() * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
+        List<Button.Builder> buttons = this.createButtons();
+        int totalHeight = buttons.size() * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
         int startY = (this.height - totalHeight) / 2;
         int x = (this.width - BUTTON_WIDTH) / 2;
 
-        for (int i = 0; i < this.categories.size(); i++) {
-            CatalogPayload.Category category = this.categories.get(i);
+        for (int i = 0; i < buttons.size(); i++) {
             int y = startY + i * (BUTTON_HEIGHT + BUTTON_SPACING);
-            Component label = category.isMain()
-                ? Component.translatable("label.imageviewer.main")
-                : Component.translatable("label.imageviewer.category", category.name());
-
-            this.addRenderableWidget(Button.builder(label, _ ->
-                this.minecraft.setScreen(new ImageViewerScreen(category.images(), this.keepAspectRatio))
-            ).bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+            this.addRenderableWidget(buttons.get(i).bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT).build());
         }
+    }
+
+    private List<Button.Builder> createButtons() {
+        List<Button.Builder> buttons = new ArrayList<>();
+        Map<String, List<CatalogPayload.Category>> folders = new LinkedHashMap<>();
+        for (CatalogPayload.Category category : this.categories) {
+            if (this.isCurrentFolder(category)) {
+                buttons.add(this.imagesButton(Component.translatable("label.imageviewer.main"), category));
+            } else {
+                String relative = category.name().substring(this.path.length());
+                String folder = relative.split(CatalogPayload.PATH_SEPARATOR, 2)[0];
+                folders.computeIfAbsent(folder, _ -> new ArrayList<>()).add(category);
+            }
+        }
+
+        folders.forEach((folder, contents) -> {
+            if (contents.size() == 1) {
+                CatalogPayload.Category category = contents.getFirst();
+                String relative = category.name().substring(this.path.length());
+                buttons.add(this.imagesButton(Component.translatable("label.imageviewer.category", relative), category));
+            } else {
+                buttons.add(this.folderButton(folder, contents));
+            }
+        });
+
+        if (this.parent != null) {
+            buttons.add(Button.builder(CommonComponents.GUI_BACK, _ -> this.onClose()));
+        }
+        return buttons;
+    }
+
+    private boolean isCurrentFolder(final CatalogPayload.Category category) {
+        return this.path.isEmpty()
+            ? category.isMain()
+            : this.path.equals(category.name() + CatalogPayload.PATH_SEPARATOR);
+    }
+
+    private Button.Builder imagesButton(final Component label, final CatalogPayload.Category category) {
+        return Button.builder(label, _ ->
+            this.minecraft.setScreen(new ImageViewerScreen(category.images(), this.keepAspectRatio))
+        );
+    }
+
+    private Button.Builder folderButton(final String folder, final List<CatalogPayload.Category> contents) {
+        String folderPath = this.path + folder;
+        return Button.builder(Component.translatable("label.imageviewer.folder", folder), _ ->
+            this.minecraft.setScreen(new ImageViewerSelectionScreen(
+                Component.literal(folderPath),
+                contents,
+                this.keepAspectRatio,
+                folderPath + CatalogPayload.PATH_SEPARATOR,
+                this
+            ))
+        );
+    }
+
+    @Override
+    public void onClose() {
+        this.minecraft.setScreen(this.parent);
     }
 
     @Override

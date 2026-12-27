@@ -56,7 +56,9 @@ Put image files (`.png`, `.jpg`, `.jpeg`) in the server's `imageviewer/images/` 
         ├── 2.png
         └── rules/         ← shown as "rules" category
             ├── 1.png
-            └── 2.png
+            ├── 2.png
+            └── pvp/   ← shown as "pvp" inside "rules"
+                └── 1.png
 ```
 
 Images are displayed in numerical order (by the number extracted from the filename).
@@ -117,8 +119,13 @@ Subdirectories inside `imageviewer/images/` become selectable categories.
 - Images directly in `imageviewer/images/` → **Main** category
 - `imageviewer/images/rules/` → **rules** category
 - `imageviewer/images/event/` → **event** category
+- `imageviewer/images/rules/pvp/` → **pvp** category inside **rules**
 
-A subdirectory named `main` is ignored because that name is reserved for the root category. If only one category exists,
+Subdirectories can be nested to any depth. A folder that contains further categories opens its own selection screen, where
+**Main** stands for the images directly in that folder; **Back** or **Escape** returns to the parent folder. Up to 256
+categories are supported, each with a path of at most 256 characters.
+
+`imageviewer/images/main/` is ignored because that name is reserved for the root category. If only one category exists,
 the selection screen is skipped.
 
 ---
