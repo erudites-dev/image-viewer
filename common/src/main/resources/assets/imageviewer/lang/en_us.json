@@ -7,6 +7,7 @@
   "screen.imageviewer.failed": "Failed to load image",
   "label.imageviewer.main": "Main",
   "label.imageviewer.category": "%s",
+  "label.imageviewer.folder": "%s/",
   "commands.imageviewer.reload.not_running": "Image Viewer is not running",
   "commands.imageviewer.reload.success": "Image Viewer reloaded for %s player(s)"
 }
