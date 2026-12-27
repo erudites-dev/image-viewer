@@ -1,8 +1,11 @@
 package dev.erudites.mods.imageviewer.client.screen;
 
 import dev.erudites.mods.imageviewer.network.payload.CatalogPayload;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ScrollableLayout;
+import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -23,6 +26,8 @@ public class ImageViewerSelectionScreen extends Screen {
     private final boolean keepAspectRatio;
     private final String path;
     private final @Nullable Screen parent;
+
+    private @Nullable AbstractScrollArea scrollArea;
 
     public ImageViewerSelectionScreen(final List<CatalogPayload.Category> categories, final boolean keepAspectRatio) {
         this(Component.translatable("screen.imageviewer.select_category"), categories, keepAspectRatio, "", null);
@@ -45,15 +50,33 @@ public class ImageViewerSelectionScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        List<Button.Builder> buttons = this.createButtons();
-        int totalHeight = buttons.size() * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
-        int startY = (this.height - totalHeight) / 2;
-        int x = (this.width - BUTTON_WIDTH) / 2;
+        double scrollAmount = this.scrollArea == null ? 0.0 : this.scrollArea.scrollAmount();
 
-        for (int i = 0; i < buttons.size(); i++) {
-            int y = startY + i * (BUTTON_HEIGHT + BUTTON_SPACING);
-            this.addRenderableWidget(buttons.get(i).bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+        HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
+        layout.addTitleHeader(this.title, this.font);
+        if (this.parent != null) {
+            layout.addToFooter(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose()).size(BUTTON_WIDTH, BUTTON_HEIGHT).build());
         }
+
+        LinearLayout list = LinearLayout.vertical().spacing(BUTTON_SPACING);
+        for (Button.Builder button : this.createButtons()) {
+            list.addChild(button.size(BUTTON_WIDTH, BUTTON_HEIGHT).build());
+        }
+        list.arrangeElements();
+
+        int contentHeight = layout.getContentHeight();
+        ScrollableLayout scrollLayout = new ScrollableLayout(this.minecraft, list, contentHeight);
+        scrollLayout.setMaxHeight(contentHeight);
+        layout.addToContents(scrollLayout);
+        layout.arrangeElements();
+        scrollLayout.setY(layout.getHeaderHeight() + (contentHeight - scrollLayout.getHeight()) / 2);
+        scrollLayout.visitWidgets(widget -> {
+            if (widget instanceof AbstractScrollArea area) {
+                area.setScrollAmount(scrollAmount);
+                this.scrollArea = area;
+            }
+        });
+        layout.visitWidgets(this::addRenderableWidget);
     }
 
     private List<Button.Builder> createButtons() {
@@ -79,9 +102,6 @@ public class ImageViewerSelectionScreen extends Screen {
             }
         });
 
-        if (this.parent != null) {
-            buttons.add(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose()));
-        }
         return buttons;
     }
 
@@ -113,11 +133,5 @@ public class ImageViewerSelectionScreen extends Screen {
     @Override
     public void onClose() {
         this.minecraft.setScreen(this.parent);
-    }
-
-    @Override
-    public void render(final GuiGraphics guiGraphics, final int mouseX, final int mouseY, final float partialTick) {
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
-        guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, 20, 0xFFFFFFFF);
     }
 }
