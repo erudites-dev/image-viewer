@@ -26,16 +26,31 @@ class PayloadCodecTest {
     void catalogSurvivesRoundTrip() {
         CatalogPayload payload = new CatalogPayload(
             true,
-            List.of(
-                new CatalogPayload.Category(CatalogPayload.MAIN_CATEGORY, List.of(new CatalogPayload.Entry(HASH, 1234))),
-                new CatalogPayload.Category("rules", List.of(
-                    new CatalogPayload.Entry(OTHER_HASH, 1),
-                    new CatalogPayload.Entry(HASH, 1234)
+            new CatalogPayload.Category("", List.of(new CatalogPayload.Entry(HASH, 1234)), List.of(
+                new CatalogPayload.Category("서버 규칙", List.of(), List.of(
+                    new CatalogPayload.Category("pvp", List.of(new CatalogPayload.Entry(OTHER_HASH, 1)), List.of())
                 ))
-            )
+            ))
         );
 
         assertEquals(payload, roundTrip(CatalogPayload.CODEC, payload));
+    }
+
+    @Test
+    void catalogSupportsMaximumDepthOnly() {
+        CatalogPayload deepest = new CatalogPayload(false, nested(CatalogPayload.MAX_DEPTH));
+        CatalogPayload tooDeep = new CatalogPayload(false, nested(CatalogPayload.MAX_DEPTH + 1));
+
+        assertEquals(deepest, roundTrip(CatalogPayload.CODEC, deepest));
+        assertThrows(RuntimeException.class, () -> roundTrip(CatalogPayload.CODEC, tooDeep));
+    }
+
+    private static CatalogPayload.Category nested(final int depth) {
+        CatalogPayload.Category category = new CatalogPayload.Category("leaf", List.of(new CatalogPayload.Entry(HASH, 1)), List.of());
+        for (int i = 0; i < depth; i++) {
+            category = new CatalogPayload.Category("folder", List.of(), List.of(category));
+        }
+        return category;
     }
 
     @Test
@@ -107,7 +122,7 @@ class PayloadCodecTest {
     @Test
     void senderEncodesEveryClientboundPayloadLikeItsCodec() {
         CustomPacketPayload[] payloads = {
-            new CatalogPayload(false, List.of()),
+            new CatalogPayload(false, CatalogPayload.Category.EMPTY),
             new ImageDataPayload(HASH, 1, 0, 3, new byte[] {1, 2, 3}),
             new ImageErrorPayload(HASH, 1, ImageErrorPayload.Reason.NOT_FOUND)
         };
@@ -129,10 +144,10 @@ class PayloadCodecTest {
 
     @Test
     void payloadIdsCarryNetworkVersion() {
-        assertEquals("imageviewer:catalog_v1", CatalogPayload.TYPE.id().toString());
-        assertEquals("imageviewer:request_v1", ImageRequestPayload.TYPE.id().toString());
-        assertEquals("imageviewer:data_v1", ImageDataPayload.TYPE.id().toString());
-        assertEquals("imageviewer:error_v1", ImageErrorPayload.TYPE.id().toString());
+        assertEquals("imageviewer:catalog_v2", CatalogPayload.TYPE.id().toString());
+        assertEquals("imageviewer:request_v2", ImageRequestPayload.TYPE.id().toString());
+        assertEquals("imageviewer:data_v2", ImageDataPayload.TYPE.id().toString());
+        assertEquals("imageviewer:error_v2", ImageErrorPayload.TYPE.id().toString());
     }
 
     @Test
