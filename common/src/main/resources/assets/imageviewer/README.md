@@ -5,7 +5,7 @@
 Drop image files (`.png`, `.jpg`, `.jpeg`) into the `images/` directory next to this file.
 
 - Files placed directly in `images/` form the **Main** category.
-- Each subdirectory in `images/` becomes its own category (a subdirectory named `main` is ignored).
+- Each subdirectory in `images/` becomes its own category, and subdirectories can be nested to any depth (`images/main/` is ignored).
 - Files are shown in numerical order (the number extracted from the filename).
 
 ```
@@ -14,7 +14,9 @@ images/
 ├── 2.png
 └── rules/         ← "rules" category
     ├── 1.png
-    └── 2.png
+    ├── 2.png
+    └── pvp/       ← "pvp" category inside "rules"
+        └── 1.png
 ```
 
 Images are sent to players over the game connection at their original resolution. No extra port or firewall rule is needed.

@@ -3,10 +3,14 @@ package dev.erudites.mods.imageviewer.server;
 import dev.erudites.mods.imageviewer.ImageViewer;
 import dev.erudites.mods.imageviewer.network.ImageHashes;
 import dev.erudites.mods.imageviewer.network.payload.CatalogPayload;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,6 +19,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 public final class ImageCatalog {
@@ -59,27 +66,61 @@ public final class ImageCatalog {
                 categories.add(new Category(CatalogPayload.MAIN_CATEGORY, mainImages));
             }
 
-            List<Path> subdirs;
-            try (Stream<Path> stream = Files.list(imagesDir)) {
-                subdirs = stream.filter(Files::isDirectory)
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
-                    .toList();
-            }
-            for (Path subdir : subdirs) {
-                String name = subdir.getFileName().toString();
-                if (CatalogPayload.MAIN_CATEGORY.equals(name)) {
-                    ImageViewer.LOGGER.warn("Skipping image category '{}': the name is reserved", name);
+            for (Map.Entry<String, Path> folder : findFolders(imagesDir).entrySet()) {
+                String name = folder.getKey();
+                List<Image> images = scanDirectory(folder.getValue(), maxImageBytes, previous.hashCache, hashCache);
+                if (images.isEmpty()) {
                     continue;
                 }
-                List<Image> images = scanDirectory(subdir, maxImageBytes, previous.hashCache, hashCache);
-                if (!images.isEmpty()) {
-                    categories.add(new Category(name, images));
+                if (name.length() > CatalogPayload.MAX_NAME_LENGTH) {
+                    ImageViewer.LOGGER.warn("Skipping image category '{}': the path is longer than {} characters", name, CatalogPayload.MAX_NAME_LENGTH);
+                    continue;
                 }
+                if (categories.size() >= CatalogPayload.MAX_CATEGORIES) {
+                    ImageViewer.LOGGER.warn("Skipping image category '{}' and all following ones: only {} categories are supported", name, CatalogPayload.MAX_CATEGORIES);
+                    break;
+                }
+                categories.add(new Category(name, images));
             }
         } catch (IOException e) {
             ImageViewer.LOGGER.error("Failed to scan image directory {}", imagesDir, e);
         }
         return new ImageCatalog(categories, hashCache);
+    }
+
+    private static SortedMap<String, Path> findFolders(final Path imagesDir) throws IOException {
+        SortedMap<String, Path> folders = new TreeMap<>();
+        String separator = imagesDir.getFileSystem().getSeparator();
+        Files.walkFileTree(imagesDir, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attributes) {
+                if (dir.equals(imagesDir)) {
+                    return FileVisitResult.CONTINUE;
+                }
+                String name = imagesDir.relativize(dir).toString().replace(separator, CatalogPayload.PATH_SEPARATOR);
+                if (CatalogPayload.MAIN_CATEGORY.equals(name)) {
+                    ImageViewer.LOGGER.warn("Skipping image category '{}': the name is reserved", name);
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                folders.put(name, dir);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(final Path file, final IOException e) {
+                ImageViewer.LOGGER.warn("Skipping unreadable path {}", file, e);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(final Path dir, final @Nullable IOException e) {
+                if (e != null) {
+                    ImageViewer.LOGGER.warn("Failed to list all folders in {}", dir, e);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        return folders;
     }
 
     private static List<Image> scanDirectory(
